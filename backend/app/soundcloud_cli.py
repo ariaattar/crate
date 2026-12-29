@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         parser = build_parser()
         args = parser.parse_args(raw_args)
         if args.interactive or not args.urls:
-            print("Open Crate Swift.app for the desktop workspace.")
+            print("Open Crate.app for the desktop workspace.")
             print("Run soundcloud-dl --help for CLI options.")
             return 0
         return _download_main(args, parser, config)

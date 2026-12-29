@@ -83,7 +83,7 @@ def test_no_arg_python_cli_points_to_desktop_workspace(monkeypatch, capsys, tmp_
 
     assert cli.main([]) == 0
 
-    assert "Crate Swift.app" in capsys.readouterr().out
+    assert "Crate.app" in capsys.readouterr().out
 
 
 def test_likes_without_an_account_does_not_request_another_users_music(monkeypatch, capsys):

@@ -59,26 +59,30 @@ def list_playlists() -> list[dict]:
             .group_by(DjmdSongPlaylist.PlaylistID)
             .all()
         )
-        result = []
-        for playlist in playlists.values():
-            if not _ordinary(playlist):
-                continue
-            name = playlist.Name or ""
-            names = [name]
-            seen = {playlist.ID}
-            parent_id = playlist.ParentID
-            while parent_id in playlists and parent_id not in seen:
-                seen.add(parent_id)
-                parent = playlists[parent_id]
-                names.append(parent.Name or "")
-                parent_id = parent.ParentID
-            result.append({
-                "id": str(playlist.ID),
-                "name": name,
-                "path": " / ".join(reversed(names)),
-                "song_count": counts.get(playlist.ID, 0),
-            })
-        return sorted(result, key=lambda item: item["path"].casefold())
+        return _playlist_list(playlists, counts)
+
+
+def _playlist_list(playlists, counts):
+    result = []
+    for playlist in playlists.values():
+        if not _ordinary(playlist):
+            continue
+        name = playlist.Name or ""
+        names = [name]
+        seen = {playlist.ID}
+        parent_id = playlist.ParentID
+        while parent_id in playlists and parent_id not in seen:
+            seen.add(parent_id)
+            parent = playlists[parent_id]
+            names.append(parent.Name or "")
+            parent_id = parent.ParentID
+        result.append({
+            "id": str(playlist.ID),
+            "name": name,
+            "path": " / ".join(reversed(names)),
+            "song_count": counts.get(playlist.ID, 0),
+        })
+    return sorted(result, key=lambda item: item["path"].casefold())
 
 
 def _key(scale: str | None, comment: str | None) -> str:
@@ -149,37 +153,70 @@ def _include_memberships(db, tracks: list[dict]) -> None:
         track["memberships"] = memberships[track["recording_id"]]
 
 
+def _track_fields():
+    return (
+        DjmdContent.ID, DjmdContent.Title, DjmdArtist.Name,
+        DjmdContent.FolderPath, DjmdContent.BPM, DjmdKey.ScaleName,
+        DjmdContent.Commnt, DjmdContent.Length,
+        func.coalesce(func.nullif(DjmdContent.ImagePath, ""), DjmdAlbum.ImagePath),
+    )
+
+
+def _track_rows(db, query):
+    rows = (
+        query.outerjoin(DjmdArtist, DjmdArtist.ID == DjmdContent.ArtistID)
+        .outerjoin(DjmdKey, DjmdKey.ID == DjmdContent.KeyID)
+        .outerjoin(DjmdAlbum, DjmdAlbum.ID == DjmdContent.AlbumID)
+        .yield_per(2048)
+    )
+    return [
+        {
+            "id": str(track_id),
+            "title": title or Path(path or "").stem or "Untitled",
+            "artist": artist or "",
+            "path": path or "",
+            "bpm": (bpm or 0) / 100,
+            "camelot_key": _key(scale, comment),
+            "duration_sec": float(length or 0),
+            "artwork_path": _artwork(db.share_directory, artwork),
+        }
+        for track_id, title, artist, path, bpm, scale, comment, length, artwork in rows
+    ]
+
+
+def library_snapshot() -> dict:
+    """One collection row per content ID plus ordered links for regular playlists.
+
+    Include unfiled content in search. Never duplicate metadata for every
+    playlist appearance or rely on the title to establish identity.
+    """
+    with closing(Rekordbox6Database()) as db:
+        playlists = {p.ID: p for p in db.get_playlist().filter(_live(DjmdPlaylist))}
+        order = {str(p.ID): [] for p in playlists.values() if _ordinary(p)}
+        tracks = _track_rows(db, db.query(*_track_fields()).select_from(DjmdContent).filter(_live(DjmdContent)))
+        for t in tracks:
+            t["recording_id"] = _recording_id(t["id"], t["path"])
+        link = DjmdSongPlaylist
+        for pid, tid in _songs(db, link.PlaylistID, link.ContentID).order_by(
+            link.PlaylistID, link.TrackNo, link.ID,
+        ).yield_per(2048):
+            if str(pid) in order:
+                order[str(pid)].append(str(tid))
+        counts = {pid: len(ids) for pid, ids in order.items()}
+        return dict(playlists=_playlist_list(playlists, counts), collection=tracks, order=order)
+
+
 def playlist_tracks(playlist_id: str, *, include_memberships: bool = False) -> list[dict]:
     """Read a source once, preserving Rekordbox order and repeated entries."""
     with closing(Rekordbox6Database()) as db:
         if not _ordinary(db.get_playlist(ID=playlist_id)):
             raise ValueError("Choose an available, regular Rekordbox playlist.")
-        tracks = (
-            _songs(
-                db, DjmdContent.ID, DjmdContent.Title, DjmdArtist.Name,
-                DjmdContent.FolderPath, DjmdContent.BPM, DjmdKey.ScaleName,
-                DjmdContent.Commnt, DjmdContent.Length,
-                func.coalesce(func.nullif(DjmdContent.ImagePath, ""), DjmdAlbum.ImagePath),
-            )
-            .outerjoin(DjmdArtist, DjmdArtist.ID == DjmdContent.ArtistID)
-            .outerjoin(DjmdKey, DjmdKey.ID == DjmdContent.KeyID)
-            .outerjoin(DjmdAlbum, DjmdAlbum.ID == DjmdContent.AlbumID)
+        query = (
+            _songs(db, *_track_fields())
             .filter(DjmdSongPlaylist.PlaylistID == playlist_id)
             .order_by(DjmdSongPlaylist.TrackNo, DjmdSongPlaylist.ID)
         )
-        result = [
-            {
-                "id": str(track_id),
-                "title": title or Path(path or "").stem or "Untitled",
-                "artist": artist or "",
-                "path": path or "",
-                "bpm": (bpm or 0) / 100,
-                "camelot_key": _key(scale, comment),
-                "duration_sec": float(length or 0),
-                "artwork_path": _artwork(db.share_directory, artwork),
-            }
-            for track_id, title, artist, path, bpm, scale, comment, length, artwork in tracks
-        ]
+        result = _track_rows(db, query)
         if include_memberships:
             _include_memberships(db, result)
         return result

@@ -24,6 +24,8 @@ import SwiftUI
                     .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(app.busy)
             }
             CommandMenu("Library") {
+                Button("Search Library") { app.focusSearch = true }.keyboardShortcut("f")
+                    .disabled(app.panel != nil)
                 Button("Quick Sort") { app.navigate(.sort) }.keyboardShortcut("1")
                 Button("Downloads") { app.navigate(.downloads) }.keyboardShortcut("2")
                 Button("Edit Key Bindings…") { app.panel = .bindings }.keyboardShortcut("k")
@@ -79,11 +81,15 @@ struct MainWindow: View {
                         Button { app.note = ""; app.backupDir = "" } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
                     }.padding(12).background(Color.ink)
                 }
-                switch app.page {
-                case .sort: Sorting()
-                case .add: ImportView()
-                case .activity: Activity()
-                case .downloads: Downloads()
+                if !app.query.trimmed.isEmpty {
+                    LibraryResults()
+                } else {
+                    switch app.page {
+                    case .sort: Sorting()
+                    case .add: ImportView()
+                    case .activity: Activity()
+                    case .downloads: Downloads()
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -92,6 +98,10 @@ struct MainWindow: View {
         .ignoresSafeArea(.container, edges: .top)
         .sheet(item: $app.panel, onDismiss: {
             if app.page == .downloads || app.page == .activity { app.player.clear() }
+            else if !app.query.isEmpty, app.player.track?.symbol != app.current?.symbol {
+                if let current = app.current { app.player.load(current, start: app.auditionStart, autoplay: false) }
+                else { app.player.clear() }
+            }
         }) { panel in
             Group {
                 switch panel {
@@ -117,12 +127,10 @@ struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
-                Image(systemName: "shippingbox.fill").foregroundStyle(.white)
-                    .font(.system(size: 17, weight: .medium)).frame(width: 32, height: 32)
-                    .background(LinearGradient(colors: [.coral, .orange], startPoint: .bottomLeading, endPoint: .topTrailing),
-                                in: RoundedRectangle(cornerRadius: 9))
+                CrateLogo(size: 32)
                 Text("Crate").font(Design.title)
-            }.padding(.horizontal, 12).padding(.top, 46).padding(.bottom, 24)
+            }.padding(.horizontal, 12).padding(.top, 42).padding(.bottom, 18)
+            LibrarySearchField().padding(.bottom, 12)
             ForEach(Page.allCases, id: \.self) { page in
                 Button { app.navigate(page) } label: {
                     HStack(spacing: 10) {
@@ -133,7 +141,7 @@ struct Sidebar: View {
                         if page == .activity && app.cancellable { ProgressView().controlSize(.small) }
                     }
                     .frame(height: 36).padding(.horizontal, 11)
-                    .background(app.page == page ? Color.primary.opacity(0.085) : Color.clear,
+                    .background(app.page == page && app.query.trimmed.isEmpty ? Color.primary.opacity(0.085) : Color.clear,
                                 in: RoundedRectangle(cornerRadius: 9))
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain).padding(.vertical, 1)
@@ -150,10 +158,10 @@ struct Sidebar: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(app.playlists) { list in
-                        let selected = app.state.source == list.id && app.page == .sort
+                        let selected = app.state.source == list.id && app.page == .sort && app.query.trimmed.isEmpty
                         Button {
                             app.navigate(.sort)
-                            Task { await app.load(list.id) }
+                            app.load(list.id)
                         } label: {
                             HStack(spacing: 9) {
                                 Image(systemName: list.name.localizedCaseInsensitiveContains("likes") ? "heart.fill" : "music.note.list")
@@ -161,7 +169,11 @@ struct Sidebar: View {
                                 Text(list.name).lineLimit(1).truncationMode(.middle)
                                     .fontWeight(selected ? .semibold : .regular)
                                 Spacer(minLength: 2)
-                                Text(String(list.songCount)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                if app.pendingDestinations.contains(list.id) {
+                                    Image(systemName: "clock").font(.caption).foregroundStyle(Color.coral)
+                                        .help("Includes pending changes")
+                                }
+                                Text(String(app.counts[list.id] ?? list.songCount)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             }
                             .padding(.horizontal, 11).frame(height: 31)
                             .background(selected ? Color.ink : Color.clear, in: RoundedRectangle(cornerRadius: 7))
@@ -178,8 +190,8 @@ struct Sidebar: View {
             Divider().padding(.horizontal, 10)
             HStack(spacing: 7) {
                 Circle().fill(app.problem != nil || app.running ? Color.orange : .green).frame(width: 7)
-                Text(app.problem != nil ? "Library unavailable" : app.running ? "Rekordbox open" : "Rekordbox library")
-                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Text(app.usingCache ? "Cached library" : app.problem != nil ? "Library unavailable" : app.running ? "Rekordbox open" : "Rekordbox library")
+                    .font(.caption.weight(.medium)).foregroundStyle(.secondary).help(app.problem ?? "Refresh with ⌘R")
                 Spacer()
                 if app.busy { ProgressView().controlSize(.mini) }
             }.padding(.horizontal, 13).padding(.vertical, 19)

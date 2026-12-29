@@ -92,8 +92,16 @@ struct SortState: Codable {
     // A filed genre can itself be open in the sidebar. Keep its original
     // source as the anchor for a move and never remove the last source.
     func origin(for track: Track, removing destination: String) -> String? {
-        if destination != source { return source }
         let links = Set((track.memberships ?? []).map(\.playlistId))
+        // Pending destination rows still belong to their original source in
+        // Rekordbox. Anchor further removals there until the batch is saved.
+        if destination != source {
+            if links.contains(source) { return source }
+            return history.last {
+                $0.pending && $0.recording == track.recording && $0.remove != true &&
+                $0.target?.destination == source && links.contains($0.originId ?? $0.source)
+            }.map { $0.originId ?? $0.source }
+        }
         return history.last {
             $0.applied && $0.recording == track.recording && $0.remove != true &&
             $0.target?.destination == destination && $0.source != destination && links.contains($0.source)
@@ -121,7 +129,7 @@ struct SortState: Codable {
             }
             let existing = track.memberships?.first { $0.playlistId == map.playlistId }
             let origin = origin(for: track, removing: map.destination)
-            if existing != nil && origin == nil { continue }
+            if existing != nil && (origin == nil || origin == map.destination) { continue }
             added.append(Decision(source: source, occurrence: track.id + "-1", trackId: existing?.trackId ?? track.id,
                                   title: track.title, target: map, recordingId: track.recording,
                                   remove: existing == nil ? nil : true, originId: origin))

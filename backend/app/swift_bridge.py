@@ -38,9 +38,9 @@ def sources():
                 preferred_id=previous.get("rekordbox_playlist_id") or "",
                 running=rekordbox_running())
     try:
-        return dict(info, playlists=sorter.list_playlists())
+        return dict(info, **sorter.library_snapshot())
     except Exception as exc:
-        return dict(info, playlists=[], warning=f"Could not load Rekordbox playlists. {exc}")
+        return dict(info, playlists=[], collection=[], order={}, warning=f"Could not load Rekordbox playlists. {exc}")
 
 
 def resolve(payload):

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Build a separate app alongside the original, never overwrite an installed Crate.
+# Keep development builds out of Spotlight's application results.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
-app="${CRATE_SWIFT_OUTPUT:-$root/dist}/Crate Swift.app"
+app="${CRATE_SWIFT_OUTPUT:-$root/dist/Build.noindex}/Crate.app"
 resources="$app/Contents/Resources"
 if [[ "${1:-}" != "--ui-only" ]]; then
-    uv sync
+    uv sync --locked
     uv run --no-sync --with pyinstaller python -m PyInstaller \
       --noconfirm --clean --onedir --name crate-worker \
       --distpath "$root/dist/engine" --workpath "$root/dist/py-build" --specpath "$root/dist" \
@@ -17,7 +17,7 @@ if [[ "${1:-}" != "--ui-only" ]]; then
       swift/worker.py
 fi
 if [[ "${1:-}" == "--engine-only" ]]; then exit; fi
-swift build -c release --package-path swift
+swift build -c release --package-path swift -Xswiftc -DCRATE_BUNDLE
 mkdir -p "$app/Contents/MacOS" "$resources" dist/Crate.iconset
 install -m 755 swift/.build/release/Crate "$app/Contents/MacOS/Crate"
 if [[ "${1:-}" != "--ui-only" || ! -x "$resources/crate-worker/crate-worker" ]]; then

@@ -1,6 +1,14 @@
-# Crate Swift
+# Crate
 
-Crate Swift runs on macOS 14 or later. The SwiftUI interface uses AVFoundation for local previews. The Python worker includes the compiled Crate audio analyzer and transfer extension. Use the Python CLI for scripted tasks.
+Crate runs on macOS 14 or later. The SwiftUI interface uses AVFoundation for local previews. The Python worker includes the compiled Crate audio analyzer and transfer extension. Use the Python CLI for scripted tasks.
+
+## Search Library
+
+Press **Command-F** on any main page to search the Rekordbox collection, regular playlists and Crate downloads. Combine partial names, artists, filenames, playlist names, SoundCloud IDs, Camelot keys and BPM in any order. For example, `viot 6a` finds tracks by Viot in 6A.
+
+Each recording appears once with its playlist locations. Pending changes are labeled immediately. Use Up and Down to select a result, Return to open it or **Open in** to choose a playlist. The folder button reveals the file in Finder. Escape takes you back without changing your place.
+
+Crate loads the last successful collection snapshot from `~/Library/Application Support/Crate Swift/playlist-cache-v1.json` while it refreshes. **Cached library** means Rekordbox data may be out of date. Press **Command-R** to pick up changes made in Rekordbox. Sorting choices are saved separately and still appear over cached results.
 
 ## Quick Sort
 
@@ -19,7 +27,7 @@ Select a Rekordbox playlist in the sidebar. Crate starts with the playlist from 
 | Command-K | Edit playlist keys |
 | Shift-Command-N | Create an empty playlist |
 
-**Start at** controls where each preview begins. Click a row to preview it in place. In **All Tracks**, search by title or artist, press Return to leave search, then browse with the arrow keys. A skipped track can be restored with **Edit Playlists → Undo Skip**.
+**Start at** controls where each preview begins. Click a row to preview it in place. A skipped track can be restored with **Edit Playlists → Undo Skip**.
 
 **Unsorted** shows recordings still to file. A recording already in a mapped destination or pending for another source is omitted. Skips are local to the selected source. **All Tracks** includes filed and skipped recordings, even after the whole list is sorted. Select **Edit Playlists** to check multiple destinations or uncheck a previous assignment. When revisiting a genre, Crate allows removing a filed entry if the original source is still present. Other source memberships stay locked.
 
@@ -53,4 +61,10 @@ To include the real local import smoke test, set `CRATE_LOCAL_SMOKE_URL` to a tr
 
 Set `CRATE_LAYOUT_DIR` to an existing directory to capture the light and dark Swift layout fixtures.
 
-The signed local app is built in `backend/dist/Crate Swift.app`. Use `--ui-only` for Swift-only changes after a full build. Set `CRATE_SWIFT_OUTPUT` to a different output directory when another build is open. This bundle is locally ad hoc signed for the build machine, with no Developer ID notarization.
+Run `./scripts/install.sh` to install `~/Applications/Crate.app`. A standalone build goes to `backend/dist/Build.noindex/Crate.app` to keep it out of Spotlight. Use `--ui-only` for Swift-only changes after a full build. Set `CRATE_SWIFT_OUTPUT` to a different output directory when another build is open. This bundle is locally ad hoc signed for the build machine, with no Developer ID notarization.
+
+## GitHub releases
+
+On Apple silicon, update the version and build number in `swift/Info.plist`, run `./scripts/test.sh`, then run `./scripts/package-release.sh` from `backend/`. The package script builds from source in a temporary directory. It produces an ad hoc signed `Crate-macos-arm64.zip`, an `install.sh` pinned to that version and digest, and `SHA256SUMS` in `dist/release/`.
+
+Publish all three files together as a GitHub Release tagged `v<version>` against the tested commit. Keep the asset names stable so the README command follows the latest release. Test that command with a temporary home directory and check the signature, version and bundled worker before announcing the release.

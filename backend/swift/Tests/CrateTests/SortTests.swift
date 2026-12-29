@@ -118,7 +118,9 @@ final class SortTests: XCTestCase {
         app.state = SortState(source: "house", maps: [house, techno])
         let rows = ["a", "b", "c"].map { song($0, in: ["likes", "house"]) }
         app.state.edit(rows[0], changes: [], skip: true) // legacy Down used to skip
-        app.setTracks([rows[0], rows[0]] + rows.dropFirst())
+        let list = Playlist(id: "house", name: house.name, path: house.name, songCount: 4)
+        let data = LibrarySnapshot(playlists: [list], collection: rows, order: ["house": ["a","a","b","c"]])
+        app.useIndex(LibraryIndex(data), playlists: [list])
         XCTAssertTrue(app.showAll)
         XCTAssertEqual(app.queue.map(\.id), ["a","b","c"])
         let before = app.state.history.map(\.id)
@@ -128,7 +130,9 @@ final class SortTests: XCTestCase {
             XCTAssertEqual(app.player.track?.id, expected)
         }
         app.query = "track C"
-        app.rebuild()
+        try await waitForResults(app)
+        XCTAssertEqual(app.current?.id, "b") // Typing never interrupts the current selection.
+        XCTAssertTrue(app.searchKey(36))
         XCTAssertEqual(app.current?.id, "c")
         XCTAssertEqual(app.state.history.map(\.id), before)
         app.flush()

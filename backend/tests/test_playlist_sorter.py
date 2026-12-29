@@ -382,3 +382,33 @@ def test_rollback_after_removal_and_playlist_creation(duplicates, monkeypatch):
         sorter.apply_assignments([REMOVE_COPY, {"track_id": "5", "playlist_name": "New"}])
     assert all(p["name"] != "New" for p in sorter.list_playlists())
     assert [t["id"] for t in sorter.playlist_tracks("12")] == ["3", "5", "7", "5", "6", "8"]
+
+
+def test_snapshot_indexes_regular_playlists_and_unfiled_tracks_in_three_queries(library, monkeypatch):
+    with library() as db:
+        db.session.add_all([
+            tables.DjmdContent.create(ID="8", Title="Unfiled"),
+            tables.DjmdContent.create(ID="9", Title="Echo", FolderPath="/music/Echo [123456].mp3"),
+            tables.DjmdContent.create(ID="7", Title="Other name", FolderPath="/old/E [123456].mp3"),
+            tables.DjmdSongPlaylist.create(ID="s", PlaylistID="13", ContentID="9", TrackNo=1),
+            tables.DjmdSongPlaylist.create(ID="d", PlaylistID="11", ContentID="8", TrackNo=10, rb_local_deleted=1),
+        ])
+        db.session.commit()
+    requests = []
+
+    def instrument():
+        db = library()
+        event.listen(db.engine, "before_cursor_execute", lambda *args: requests.append(args[2]))
+        return db
+
+    monkeypatch.setattr(sorter, "Rekordbox6Database", instrument)
+    result = sorter.library_snapshot()
+    assert len(requests) == 3
+    assert result["order"] == {"11": ["2", "1", "2"], "12": ["3"], "14": []}
+    tracks = {row["id"]: row for row in result["collection"]}
+    assert len(result["collection"]) == len(tracks) == 6
+    assert tracks["8"]["title"] == "Unfiled" and "4" not in tracks
+    assert tracks["9"]["recording_id"] == tracks["7"]["recording_id"] == "sc:123456"
+    assert tracks["1"]["recording_id"] != tracks["9"]["recording_id"]
+    assert tracks["1"]["artist"] == "Sunset"
+    assert result["playlists"] == sorter.list_playlists()

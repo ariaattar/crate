@@ -13,11 +13,13 @@ struct Request: Encodable {
 struct Sources: Decodable {
     let playlists: [Playlist]
     let catalog: [Feature]
+    let collection: [Track]
+    let order: [String: [String]]
+    var snapshot: LibrarySnapshot { LibrarySnapshot(playlists: playlists, collection: collection, order: order) }
     let likesUrl, outputDir, preferredId: String
     let warning: String?
     let running: Bool
 }
-struct Tracks: Decodable { let tracks: [Track] }
 struct Prepared: Decodable {
     let features: [Feature]
     let failures: [Failure]
@@ -72,11 +74,15 @@ final class Worker: @unchecked Sendable {
             process.executableURL = bundle
             process.arguments = [command]
         } else {
+            #if CRATE_BUNDLE
+            throw WorkerError("The Crate engine is missing. Reinstall Crate to restore it.")
+            #else
             let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             process.executableURL = root.appendingPathComponent(".venv/bin/python")
             process.currentDirectoryURL = root
             process.arguments = ["-m", "app.swift_bridge", command]
+            #endif
         }
         var env = ProcessInfo.processInfo.environment
         env["CRATE_ENGINE"] = "rust"

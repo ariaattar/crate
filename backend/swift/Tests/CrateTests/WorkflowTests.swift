@@ -75,3 +75,13 @@ final class WorkflowTests: XCTestCase {
         XCTAssertEqual(app.unsortedCount, 1)
     }
 }
+
+extension Workspace {
+    func setTracks(_ tracks: [Track]) {
+        let lists = playlists.isEmpty
+            ? [Playlist(id: state.source, name: "Fixture", path: "Fixture", songCount: tracks.count)]
+            : playlists
+        let snapshot = LibrarySnapshot(playlists: lists, collection: tracks, order: [state.source: tracks.map(\.id)])
+        useIndex(LibraryIndex(snapshot), playlists: lists)
+    }
+}

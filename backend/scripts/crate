@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
 if [ "$#" -eq 0 ]; then
-    exec /usr/bin/open "$HOME/Applications/Crate Swift.app"
+    exec /usr/bin/open "$HOME/Applications/Crate.app"
 fi
 exec "$HOME/.local/bin/soundcloud-dl" "$@"

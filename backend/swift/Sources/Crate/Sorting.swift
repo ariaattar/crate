@@ -2,17 +2,9 @@ import SwiftUI
 
 struct Sorting: View {
     @EnvironmentObject var app: Workspace
-    @FocusState private var searching: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeading("Quick Sort") {
-                if app.showAll {
-                    TextField("Search title or artist", text: $app.query)
-                        .textFieldStyle(.roundedBorder).frame(width: 180).focused($searching)
-                        .onChange(of: app.query) { app.rebuild(keeping: app.current?.recording) }
-                        .onSubmit { searching = false }
-                        .onExitCommand { app.query = ""; searching = false }
-                }
                 Button { app.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                     .disabled(!app.state.canUndo || app.operation == "apply").help("Undo last choice  ⌘Z")
                 Button { app.panel = .review } label: {
@@ -40,7 +32,7 @@ struct Sorting: View {
                 HStack(spacing: 10) {
                     Menu {
                         ForEach(app.playlists) { list in
-                            Button(list.path) { Task { await app.load(list.id) } }
+                            Button(list.path) { app.load(list.id) }
                         }
                     } label: {
                         HStack(spacing: 7) {
@@ -64,7 +56,7 @@ struct Sorting: View {
                     KeyOptions(track: track)
                 }
                 if app.current != nil || app.showAll {
-                    PlaylistRows(searching: $searching)
+                    PlaylistRows()
                 } else {
                     ContentUnavailableView {
                         Label("Playlist sorted", systemImage: "checkmark.circle.fill")
@@ -185,7 +177,6 @@ struct KeyOptions: View {
 
 struct PlaylistRows: View {
     @EnvironmentObject var app: Workspace
-    var searching: FocusState<Bool>.Binding
 
     // Build the row labels once per update. A long queue must not rescan the
     // entire decision history for each visible row.
@@ -208,7 +199,9 @@ struct PlaylistRows: View {
                 if edit.remove == true { ids.remove(key) } else { ids.insert(key) }
             }
             let names = ids.compactMap { named[$0] }.sorted()
-            if !names.isEmpty { result[track.recording] = names.joined(separator: ", ") }
+            if edits[track.recording]?.contains(where: { $0.target?.playlistId == app.state.source }) == true {
+                result[track.recording] = "Pending"
+            } else if !names.isEmpty { result[track.recording] = names.joined(separator: ", ") }
             else if skipped.contains(track.recording) { result[track.recording] = "Skipped" }
         }
         return result
@@ -224,7 +217,7 @@ struct PlaylistRows: View {
             }.frame(height: 26).padding(.bottom, 8)
             Divider()
             if app.queue.isEmpty {
-                ContentUnavailableView.search(text: app.query)
+                Text("No tracks in this playlist.").foregroundStyle(.secondary)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -238,7 +231,6 @@ struct PlaylistRows: View {
                                     }.font(Design.detail.monospacedDigit()).frame(width: 28)
                                     TrackLine(track: track, summary: summaries[track.recording])
                                     Button {
-                                        searching.wrappedValue = false
                                         if !active { app.select(index) }
                                         app.panel = .memberships
                                     } label: { Image(systemName: "checklist").frame(width: 24, height: 30) }
@@ -246,7 +238,7 @@ struct PlaylistRows: View {
                                 }.padding(.vertical, 7).padding(.horizontal, 6)
                                     .background(active ? Color.coral.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
                                     .contentShape(Rectangle())
-                                    .onTapGesture { searching.wrappedValue = false; app.select(index) }
+                                    .onTapGesture { app.select(index) }
                                     .accessibilityAddTraits(.isButton)
                                     .accessibilityAction { app.select(index) }
                                     .id(track.recording)

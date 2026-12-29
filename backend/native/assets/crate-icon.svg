@@ -1,1 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="200" fill="#111113"/><g transform="translate(64 48) scale(28)" fill="none" stroke="#ededed" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10 16 5l9 5v13l-9 5-9-5V10Z"/><path d="m7 10 9 5 9-5M16 15v13M11.5 7.5l9 5v6"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Crate</title>
+  <desc>A black vinyl record in a coral record crate with a waveform cut into the front.</desc>
+  <defs>
+    <linearGradient id="ceramic" x1="0" y1="0" x2=".28" y2="1">
+      <stop stop-color="#fffefb"/>
+      <stop offset=".55" stop-color="#fff5e7"/>
+      <stop offset="1" stop-color="#f0d4c3"/>
+    </linearGradient>
+    <linearGradient id="vinyl" x1=".04" y1="0" x2=".96" y2=".64">
+      <stop stop-color="#171720"/>
+      <stop offset=".24" stop-color="#41414d"/>
+      <stop offset=".6" stop-color="#12121a"/>
+      <stop offset=".87" stop-color="#2e2e39"/>
+      <stop offset="1" stop-color="#101018"/>
+    </linearGradient>
+    <linearGradient id="label" x1=".35" y1="0" x2=".72" y2="1">
+      <stop stop-color="#ffdf7b"/>
+      <stop offset=".48" stop-color="#ffa241"/>
+      <stop offset="1" stop-color="#ff552b"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffb351"/>
+      <stop offset=".4" stop-color="#ff8332"/>
+      <stop offset="1" stop-color="#ff6033"/>
+    </linearGradient>
+    <linearGradient id="case" x1=".25" y1="0" x2=".62" y2="1">
+      <stop stop-color="#ff702d"/>
+      <stop offset=".53" stop-color="#ff4a35"/>
+      <stop offset="1" stop-color="#e82146"/>
+    </linearGradient>
+    <linearGradient id="slot" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#481425"/>
+      <stop offset="1" stop-color="#8e122c"/>
+    </linearGradient>
+    <filter id="lift" x="-.25" y="-.25" width="1.5" height="1.5">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+    <path id="tile" d="M378 100H646C741 100 790 100 839 131C861 145 879 163 893 185C924 234 924 283 924 378V646C924 741 924 790 893 839C879 861 861 879 839 893C790 924 741 924 646 924H378C283 924 234 924 185 893C163 879 145 861 131 839C100 790 100 741 100 646V378C100 283 100 234 131 185C145 163 163 145 185 131C234 100 283 100 378 100Z"/>
+    <path id="grille" d="M331 680v22m90-47v72m91-98v124m91-98v72m90-47v22"/>
+  </defs>
+  <!-- Porcelain tile -->
+  <rect x="106" y="116" width="812" height="822" rx="205" fill="#352340" opacity=".28" filter="url(#lift)"/>
+  <use href="#tile" fill="url(#ceramic)" stroke="#fff" stroke-opacity=".55" stroke-width="4"/>
+  <!-- Rear wall and inside of the tray -->
+  <path fill="#f04724" d="M184 540l40-113q11-30 43-30h490q32 0 43 30l40 113z"/>
+  <path fill="#8d1821" d="M203 548l40-108q6-16 24-16h490q18 0 24 16l40 108z"/>
+  <!-- Vinyl and highlights -->
+  <circle cx="512" cy="453" r="270" fill="#19172a" opacity=".3" filter="url(#lift)"/>
+  <circle cx="512" cy="446" r="270" fill="url(#vinyl)" stroke="#12121c" stroke-width="7"/>
+  <path d="M512 446L254 383a266 266 0 0 1 78-132Z" fill="#eff3ff" opacity=".1"/>
+  <path d="M512 446L676 237a266 266 0 0 1 50 53Z" fill="#eff3ff" opacity=".07"/>
+  <g fill="none" stroke="#e3e1fa" stroke-opacity=".16">
+    <circle cx="512" cy="446" r="264" stroke-width="4"/>
+    <circle cx="512" cy="446" r="226" stroke-width="3"/>
+    <circle cx="512" cy="446" r="215" stroke-width="2"/>
+    <circle cx="512" cy="446" r="171" stroke-width="3"/>
+    <circle cx="512" cy="446" r="161" stroke-width="2"/>
+  </g>
+  <circle cx="512" cy="446" r="121" fill="#121119"/>
+  <circle cx="512" cy="446" r="110" fill="url(#label)"/>
+  <circle cx="512" cy="446" r="97" fill="none" stroke="#fff3ae" stroke-width="3" stroke-opacity=".55"/>
+  <circle cx="512" cy="446" r="23" fill="#18141b"/>
+  <!-- Moulded front and rolled lip -->
+  <rect x="214" y="541" width="596" height="285" rx="63" fill="#550619" opacity=".34" filter="url(#lift)"/>
+  <path fill="#b61135" d="M192 534h640l-22 226q-5 63-70 63H284q-65 0-70-63z"/>
+  <path fill="url(#case)" d="M192 534h640l-22 215q-5 63-70 63H284q-65 0-70-63z"/>
+  <rect x="196" y="535" width="632" height="57" rx="20" fill="#b51c2b" opacity=".45" filter="url(#lift)"/>
+  <rect x="180" y="512" width="664" height="62" rx="24" fill="url(#rim)"/>
+  <path d="M187 528q5-12 20-12h610q15 0 20 12" fill="none" stroke="#ffd089" stroke-width="6" stroke-linecap="round"/>
+  <!-- The five vents form a waveform -->
+  <g fill="none" stroke-width="43" stroke-linecap="round">
+    <use href="#grille" stroke="#ff9f72" opacity=".6" transform="translate(0 5)"/>
+    <use href="#grille" stroke="url(#slot)"/>
+  </g>
+</svg>

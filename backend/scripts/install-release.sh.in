@@ -1,0 +1,59 @@
+#!/bin/bash
+# Generated for each GitHub release. The archive and its digest are pinned together.
+set -euo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+version='@VERSION@'
+digest='@SHA256@'
+url="https://github.com/ariaattar/crate/releases/download/v$version/Crate-macos-arm64.zip"
+app="$HOME/Applications/Crate.app"
+
+fail() { printf 'Crate: %s\n' "$*" >&2; exit 1; }
+
+check_destination() {
+    [[ ! -L "$app" ]] || fail "$app is a symbolic link. Move it aside first."
+    if [[ -e "$app" ]]; then
+        [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" == dev.ariaattar.crate.swift ]] ||
+            fail "A different app already uses $app. Move it aside first."
+        if ps -A -o comm= | grep -Fx "$app/Contents/MacOS/Crate" >/dev/null; then
+            fail 'Quit Crate, then run the installer again.'
+        fi
+    fi
+}
+
+cleanup() {
+    if [[ -d "$stage/previous" && ! -e "$app" ]]; then
+        mv "$stage/previous" "$app" || return 1
+    fi
+    rm -rf "$stage"
+}
+
+install_crate() {
+    [[ "$(uname -s)" == Darwin ]] || fail 'Requires macOS.'
+    [[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]] || fail 'Requires an Apple silicon Mac.'
+    local os
+    os=$(sw_vers -productVersion)
+    [[ "${os%%.*}" -ge 14 ]] || fail 'Requires macOS 14 or later.'
+    [[ "$EUID" != 0 ]] || fail 'Run this installer as your own user, without sudo.'
+    check_destination
+    mkdir -p "$HOME/Applications"
+    stage=$(mktemp -d "$HOME/Applications/.crate.XXXXXXXX")
+    trap cleanup EXIT
+    printf 'Downloading Crate %s for Apple silicon…\n' "$version"
+    curl -q --proto '=https' --tlsv1.2 --retry 3 -fsSL "$url" -o "$stage/Crate.zip"
+    [[ "$(shasum -a 256 < "$stage/Crate.zip" | cut -d ' ' -f 1)" == "$digest" ]] ||
+        fail 'Download checksum mismatch. Nothing was installed.'
+    ditto -x -k "$stage/Crate.zip" "$stage"
+    local bundle="$stage/Crate.app"
+    codesign --verify --deep --strict "$bundle"
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bundle/Contents/Info.plist")" == dev.ariaattar.crate.swift &&
+       "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Contents/Info.plist")" == "$version" &&
+       -x "$bundle/Contents/MacOS/Crate" && -x "$bundle/Contents/Resources/crate-worker/crate-worker" ]] ||
+        fail 'Unexpected app bundle. Nothing was installed.'
+    check_destination
+    if [[ -e "$app" ]]; then mv "$app" "$stage/previous"; fi
+    mv "$bundle" "$app"
+    printf 'Installed Crate %s at %s\nRun open "$HOME/Applications/Crate.app" to launch it.\n' "$version" "$app"
+}
+
+# Avoid installing from a partial script when piped from curl.
+install_crate

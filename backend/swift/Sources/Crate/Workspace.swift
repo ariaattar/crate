@@ -23,7 +23,17 @@ import UniformTypeIdentifiers
     @Published var queue: [Track] = []
     @Published var cursor = 0
     @Published var showAll = false
-    @Published var query = ""
+    @Published var query = "" { didSet { if query != oldValue { updateSearch() } } }
+    @Published var hits: [SearchHit] = []
+    @Published var searchCursor = 0
+    @Published var focusSearch = false
+    @Published var dismissSearch = 0
+    @Published var finding = false
+    @Published var usingCache = false
+    @Published var counts: [String: Int] = [:]
+    @Published var pendingDestinations = Set<String>()
+    private var index: LibraryIndex?
+    private var searchTask: Task<Void, Never>?
     @Published var unsortedCount = 0
     @Published var status = ""
     @Published var fraction: Double?
@@ -85,6 +95,7 @@ import UniformTypeIdentifiers
             }.value
             state = saved
             library = downloads
+            await restoreIndex()
         } catch {
             self.error = "Could not load your saved session. \(error.localizedDescription)"
             return
@@ -122,53 +133,141 @@ import UniformTypeIdentifiers
     }
     func cancel() { if cancellable { worker?.cancel() } }
 
+    private var snapshotURL: URL { directory.appendingPathComponent("playlist-cache-v1.json") }
+
+    func restoreIndex() async {
+        let url = snapshotURL
+        let local = downloads
+        let (snapshot, cached) = await Task.detached {
+            let saved: LibrarySnapshot? = try? Codec.decode(Data(contentsOf: url))
+            let snapshot = saved ?? LibrarySnapshot(playlists: [], collection: [], order: [:])
+            return (snapshot, LibraryIndex(snapshot, downloads: local))
+        }.value
+        useIndex(cached, playlists: snapshot.playlists, cached: true)
+    }
+
     func refresh() async {
         guard !busy else { return }
         do {
-            let info: Sources = try await run("sources", Request(), "Reading Rekordbox…")
-            playlists = info.playlists
+            let info: Sources = try await run("sources", Request(), "Refreshing library…")
             catalog = info.catalog
             likesURL = info.likesUrl
             running = info.running
-            problem = info.warning
-            if !playlists.contains(where: { $0.id == state.source }) {
-                let preferred = playlists.first { $0.id == info.preferredId }
-                let likes = playlists.first { $0.name.localizedCaseInsensitiveContains("likes") }
-                state.source = (preferred ?? likes ?? playlists.first)?.id ?? ""
+            if let warning = info.warning {
+                problem = warning
+                if index != nil {
+                    usingCache = true
+                    index?.addDownloads(info.catalog)
+                    if !query.isEmpty { updateSearch() }
+                    return
+                }
             }
-            if !state.source.isEmpty { await load(state.source) }
-            else { tracks = []; queue = [] }
-        } catch { problem = error.localizedDescription }
+            let snapshot = info.snapshot
+            let local = downloads
+            let updated = await Task.detached { LibraryIndex(snapshot, downloads: local) }.value
+            useIndex(updated, playlists: info.playlists, preferred: info.preferredId, cached: info.warning != nil)
+            if info.warning == nil {
+                problem = nil
+                let url = snapshotURL
+                store.async { try? Codec.encode(snapshot).write(to: url, options: .atomic) }
+                saveSort()
+            }
+        } catch {
+            problem = error.localizedDescription
+            usingCache = index != nil
+        }
     }
 
-    func load(_ id: String) async {
-        guard !busy else { return }
-        let same = id == state.source && !tracks.isEmpty
-        let keep = same ? current?.recording : nil
-        player.clear()
-        tracks = []
-        queue = []
+    func useIndex(_ updated: LibraryIndex, playlists lists: [Playlist], preferred: String = "", cached: Bool = false) {
+        usingCache = cached
+        index = updated
+        playlists = lists
+        if !lists.contains(where: { $0.id == state.source }) && (!cached || state.source.isEmpty) {
+            let likes = lists.first { $0.name.localizedCaseInsensitiveContains("likes") }
+            state.source = (lists.first { $0.id == preferred } ?? likes ?? lists.first)?.id ?? ""
+        }
+        // Never resolve name-only destinations against a stale cache.
+        if !cached { state.reconcile(lists, tracks: updated.collection) }
+        let keep = current?.recording
+        let rows = updated.tracks(in: state.source, pending: state.pending)
+        if keep == nil {
+            showAll = state.maps.contains { $0.playlistId == state.source } || state.remaining(rows).isEmpty
+        }
+        rebuild(keeping: keep)
+    }
+
+    func load(_ id: String, recording: String? = nil) {
+        guard let index, playlists.contains(where: { $0.id == id }) else { return }
+        let same = state.source == id
+        let keep = recording ?? (same ? current?.recording : nil)
+        if !query.isEmpty { endSearch() }
         state.source = id
-        if !same { query = "" }
+        if recording != nil { showAll = true }
+        else if !same {
+            let rows = index.tracks(in: id, pending: state.pending)
+            showAll = state.maps.contains { $0.playlistId == id } || state.remaining(rows).isEmpty
+        }
+        rebuild(keeping: keep)
         saveSort()
-        do {
-            let response: Tracks = try await run("tracks", Request(id: id), "Loading tracks…")
-            setTracks(response.tracks, keeping: keep)
-            problem = nil
-        } catch { problem = error.localizedDescription }
     }
 
-    func setTracks(_ rows: [Track], keeping recording: String? = nil) {
-        var seen = Set<String>()
-        tracks = rows.filter { seen.insert($0.recording).inserted }
-        state.reconcile(playlists, tracks: tracks)
-        let isDestination = state.maps.contains { $0.playlistId == state.source }
-        if recording == nil { showAll = isDestination || state.remaining(tracks).isEmpty }
-        rebuild(keeping: recording)
-        saveSort()
+    private func updateSearch() {
+        searchTask?.cancel()
+        searchCursor = 0
+        hits = []
+        guard let index, !query.trimmed.isEmpty else { finding = false; return }
+        finding = true
+        let text = query, source = state.source, pending = state.pending
+        searchTask = Task {
+            do { try await Task.sleep(for: .milliseconds(55)) } catch { return }
+            let results = await Task.detached(priority: .userInitiated) {
+                index.search(text, source: source, pending: pending)
+            }.value
+            guard !Task.isCancelled else { return }
+            hits = results
+            finding = false
+        }
+    }
+
+    func endSearch() {
+        query = ""
+        dismissSearch += 1
+    }
+
+    func openHit(_ hit: SearchHit, playlist: Playlist? = nil) {
+        if let place = playlist ?? hit.playlists.first {
+            endSearch()
+            navigate(.sort)
+            load(place.id, recording: hit.id)
+        } else if let feature = hit.feature {
+            selectedFeature = feature
+            panel = .track
+            player.load(feature.track, autoplay: false)
+        } else { reveal(hit.track) }
+    }
+
+    func reveal(_ track: Track) {
+        guard !track.path.isEmpty, FileManager.default.fileExists(atPath: track.path) else {
+            error = "The audio file isn’t available at its saved location. Check the drive and refresh the library."
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: track.path)])
+    }
+
+    func searchKey(_ code: UInt16) -> Bool {
+        switch code {
+        case 125: searchCursor = min(searchCursor + 1, max(0, hits.count - 1))
+        case 126: searchCursor = max(0, searchCursor - 1)
+        case 36, 76:
+            if hits.indices.contains(searchCursor) { openHit(hits[searchCursor]) }
+        case 53: endSearch()
+        default: return false
+        }
+        return true
     }
 
     func navigate(_ newPage: Page) {
+        if !query.isEmpty { endSearch() }
         guard page != newPage else { return }
         player.clear()
         page = newPage
@@ -184,14 +283,17 @@ import UniformTypeIdentifiers
         } else { player.clear() }
     }
     func rebuild(keeping recording: String? = nil, play: Bool = false, hold: Track? = nil) {
+        if let index {
+            let pending = state.pending
+            tracks = index.tracks(in: state.source, pending: pending)
+            counts = index.counts(pending: pending)
+            pendingDestinations = Set(pending.compactMap { $0.target?.playlistId })
+            if !query.trimmed.isEmpty { updateSearch() }
+        }
         let remaining = state.remaining(tracks)
         unsortedCount = remaining.count
-        let search = query.trimmed
-        if showAll {
-            queue = search.isEmpty ? tracks : tracks.filter {
-                $0.title.localizedCaseInsensitiveContains(search) || $0.artist.localizedCaseInsensitiveContains(search)
-            }
-        } else if let hold {
+        if showAll { queue = tracks }
+        else if let hold {
             let ids = Set(remaining.map(\.recording)).union([hold.recording])
             queue = tracks.filter { ids.contains($0.recording) }
         } else { queue = remaining }
@@ -285,9 +387,14 @@ import UniformTypeIdentifiers
     }
 
     private func handle(_ event: NSEvent) -> Bool {
-        guard panel == nil, error == nil, page == .sort, NSApp.keyWindow?.isMainWindow == true,
-              NSApp.keyWindow?.attachedSheet == nil, !(NSApp.keyWindow?.firstResponder is NSTextView),
+        guard panel == nil, error == nil, NSApp.keyWindow?.isMainWindow == true,
+              NSApp.keyWindow?.attachedSheet == nil,
               !event.modifierFlags.contains(.control), !event.modifierFlags.contains(.option) else { return false }
+        if !query.trimmed.isEmpty {
+            guard !event.modifierFlags.contains(.command) else { return false }
+            return searchKey(event.keyCode)
+        }
+        guard page == .sort, !(NSApp.keyWindow?.firstResponder is NSTextView) else { return false }
         return shortcut(code: event.keyCode, value: event.charactersIgnoringModifiers?.uppercased() ?? "",
                         flags: event.modifierFlags, repeating: event.isARepeat)
     }
@@ -323,6 +430,8 @@ import UniformTypeIdentifiers
         do {
             let r: Receipt = try await run("apply", Request(assignments: assignments), "Saving to Rekordbox…")
             state.markApplied()
+            let url = snapshotURL
+            store.async { try? FileManager.default.removeItem(at: url) }
             saveSort()
             backupDir = r.backupDir ?? ""
             note = "Added \(r.added ?? 0) · Removed \(r.removed ?? 0) · \(r.skipped ?? 0) unchanged · \(r.created ?? 0) playlists created"
@@ -386,6 +495,8 @@ import UniformTypeIdentifiers
             let item = ImportJob(url: url, plan: destination, hotCues: cues, features: result.features,
                                  failures: result.failures, exportDir: result.exportDir)
             library.jobs.insert(item, at: 0)
+            index?.addDownloads(item.features)
+            if !query.trimmed.isEmpty { updateSearch() }
             jobIndex = 0
             saveLibrary()
             if !result.features.isEmpty && result.failures.isEmpty { note = "Ready to add to Rekordbox." }

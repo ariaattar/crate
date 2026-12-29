@@ -14,6 +14,12 @@ Crate is a keyboard-first music library. Keep the current track, its playlist me
 
 Use the shared styles in `backend/swift/Sources/Crate/Design.swift`. Use a 32 pt content inset, 20–24 pt between sections, 8–12 pt between related controls and 4 pt between a title and its detail. Let the track name lead. Separate rows with fine dividers and align numeric columns. Use native materials in the sidebar and a plain content surface.
 
+## Sidebar and search
+
+Use the vinyl and coral crate icon in the Dock and the 32 pt mark beside the app name. Keep **Search library** directly below the name on every page. Show the ⌘F shortcut when the field is empty and unfocused.
+
+Show one result per recording. Put the artist and playlist locations below the title. Label pending edits in words, keep **Open in** and the Finder button visible, and show when results come from the cache. Arrow keys move through results, Return opens the selection and Escape returns to the previous page. Search must leave the sorting queue untouched until a result is opened.
+
 ## Sorting
 
 - Keep the source, **Unsorted** and **All Tracks** available after a queue is complete. Selecting a row or using ↑ and ↓ previews without filing, skipping or reordering. Show the current row and scroll it into view.

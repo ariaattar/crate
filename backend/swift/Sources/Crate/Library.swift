@@ -158,7 +158,7 @@ struct Activity: View {
                         }) {
                             Button("Quick Sort") {
                                 app.navigate(.sort)
-                                Task { await app.load(list.id) }
+                                app.load(list.id)
                             }.buttonStyle(.borderedProminent).disabled(app.busy)
                         }
                     }
@@ -202,18 +202,15 @@ struct Activity: View {
 }
 struct Downloads: View {
     @EnvironmentObject var app: Workspace
-    @State private var search = ""
     var body: some View {
-        let filtered = app.downloads.filter { search.trimmed.isEmpty ||
-            ($0.title + " " + $0.artist + " " + $0.camelotKey).localizedCaseInsensitiveContains(search.trimmed) }
+        let items = app.downloads
         VStack(alignment: .leading, spacing: 15) {
             PageHeading("Downloads") {
-                TextField("Search tracks, artists or keys", text: $search)
-                    .textFieldStyle(.roundedBorder).frame(width: 245)
+                Button { app.focusSearch = true } label: { Label("Search Library", systemImage: "magnifyingglass") }
             }
-            Text("\(filtered.count) tracks").foregroundStyle(.secondary)
+            Text("\(items.count) tracks").foregroundStyle(.secondary)
             ScrollView {
-                LazyVStack(spacing: 0) { FeatureList(items: filtered) }
+                LazyVStack(spacing: 0) { FeatureList(items: items) }
             }
         }.padding(Design.inset)
     }
