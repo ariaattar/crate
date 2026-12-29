@@ -1,3 +1,20 @@
+# Crate
+
+**Install or update on Apple silicon · macOS 14 or later**
+
+```sh
+curl -fsSL https://github.com/ariaattar/crate/releases/latest/download/install.sh | /bin/bash
+```
+
+Quit Crate first. The [installer](https://github.com/ariaattar/crate/releases/latest/download/install.sh) verifies the download against its pinned SHA-256 checksum and installs the desktop app in `~/Applications/Crate.app`. Open it from Finder or run `open "$HOME/Applications/Crate.app"`. No sudo, developer tools or checkout required.
+
+The [release](https://github.com/ariaattar/crate/releases/latest) is ad hoc signed and has no Apple notarization. macOS may warn you or block launch. See [Apple’s guidance for downloaded apps](https://support.apple.com/en-us/102445).
+
+Crate is a native macOS app for importing SoundCloud tracks and sorting a Rekordbox library with the keyboard. The current Swift app and build instructions are on [master](https://github.com/ariaattar/crate/tree/master). See the [desktop guide](https://github.com/ariaattar/crate/blob/master/backend/swift/README.md) for search, playlist shortcuts and imports.
+
+<details>
+<summary>Earlier terminal app on this branch</summary>
+
 # SoundCloud DL for Rekordbox
 
 OpenTUI SoundCloud downloader, audio analyzer, and Rekordbox playlist importer for DJ prep.
@@ -186,3 +203,5 @@ backend/tests/                        Test suite
 - Some SoundCloud tracks are DRM protected or otherwise unavailable. Those are reported in `failed-downloads.txt`.
 - Only download audio you have the rights or permission to save.
 - Rekordbox database writes are inherently sensitive. Keep Rekordbox closed and keep the generated backups.
+
+</details>
