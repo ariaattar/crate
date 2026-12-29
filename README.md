@@ -1,62 +1,38 @@
 # Crate
 
-Your next set starts here. Crate is a native macOS workspace for collecting SoundCloud finds, preparing tracks, and bringing them into Rekordbox.
+A native macOS app for importing SoundCloud tracks, previewing local audio and sorting a Rekordbox library with the keyboard.
 
-Paste a public track, playlist, or likes URL. Review the tracks and destination, import, then browse your collection or fine-tune a track in the waveform editor. Repeated imports pick up new tracks without downloading the whole source again.
+## Install
 
-## Desktop development
-
-Requires macOS, [Bun](https://bun.sh), [uv](https://docs.astral.sh/uv/), Rust, and Xcode Command Line Tools.
+Use macOS 14 or later with Xcode, Rust/Cargo and uv. Install Rekordbox for playlist access. Run these commands from the repository root.
 
 ```sh
 cd backend
-uv sync
-cd desktop
-bun install
-bun run tauri dev
+./scripts/install.sh
+open "$HOME/Applications/Crate Swift.app"
 ```
 
-Build the self-contained app and installer:
+The installer builds a locally signed SwiftUI app with a bundled Python worker, Rust audio and transfer engine, and ffmpeg. It also installs `crate` and `soundcloud-dl` in `~/.local/bin`. Keep the checkout for CLI use. To build without installing, run `./scripts/build-swift.sh` from `backend/` and open `dist/Crate Swift.app`.
+
+## Sort a playlist
+
+1. Select a regular Rekordbox playlist in the sidebar, or save a new import to Rekordbox and choose **Quick Sort** in Activity.
+2. Choose **Edit Keys** to bind letters or numbers to playlists. Press a key to file and advance. Hold Shift with a key to toggle a playlist without advancing. Press Return to continue.
+3. Use **All Tracks** to search and revisit any recording. **Edit Playlists** lets you check multiple destinations or remove an earlier assignment. Up and Down browse without changing your choices.
+4. Review additions and removals. Close Rekordbox, then choose **Save to Rekordbox**. Crate backs up the database before applying the batch.
+
+[Desktop guide](backend/swift/README.md) · [Design guide](design.md) · [Development notes](AGENTS.md)
+
+## Imports and CLI
+
+Paste a SoundCloud URL in **New Import**. Use a creator-enabled original or a local file you are authorized to use. Set `soundcloud_username` in `~/.config/soundcloud-dl/config.json` to enable **My Likes** and `sync-likes`. Crate reuses managed recordings across playlists. It leaves pre-existing duplicate files in place.
+
+From `backend/`, the CLI can inspect imports, analyze audio and check the collection.
 
 ```sh
-cd backend/desktop
-bun run bundle
+uv run soundcloud-dl --help
+uv run soundcloud-dl sync-likes --dry-run
+uv run soundcloud-dl analyze "$HOME/Music"
+uv run soundcloud-dl doctor
+./scripts/test.sh
 ```
-
-Outputs are in `backend/desktop/src-tauri/target/release/bundle/`: `macos/Crate.app` and `dmg/Crate_0.1.0_arm64.dmg` on Apple Silicon. The bundle includes its Python engine and ffmpeg; end users do not need a development environment.
-
-## Checks
-
-```sh
-cd backend
-uv run pytest -q
-cd desktop
-bun run check
-bun run test:e2e
-```
-
-The desktop tests use simulated engine data. Native app verification uses the bundled engine and the local library.
-
-## Project map
-
-| Path | Purpose |
-| --- | --- |
-| `backend/desktop/src/` | React desktop workflows, shared controls, and waveform editor |
-| `backend/desktop/src/styles/` | Theme tokens, workspace, editor, and visual identity |
-| `backend/desktop/src-tauri/` | Native bridge, window configuration, app resources |
-| `backend/desktop/engine/` | Packaged engine entrypoint |
-| `backend/app/` | Downloads, analysis, correction drafts, and Rekordbox sync |
-| `backend/tui/` | Interactive OpenTUI terminal interface |
-| `backend/cmd/soundcloud-dl/` | Compatible global CLI launcher |
-| `backend/scripts/` | App and engine packaging |
-| `backend/tests/` | Python regression tests |
-
-## Library behavior
-
-- Downloads are ordinary audio files in the folder selected during import.
-- Rekordbox writes require Rekordbox to be closed and create a backup first.
-- Hot cues are off by default. Optional generation fills empty A–E slots and preserves existing cues. Crate does not generate memory cues.
-- Authoritative waveforms and beat timestamps come from Rekordbox ANLZ files. Locally decoded audio stays explicitly labeled as a preview.
-- The existing `soundcloud-dl` terminal command, config directory, application identifier, and saved state keys remain compatible with previous installations.
-
-See the [usage and CLI reference](docs/reference.md), [architecture](docs/architecture.md), and [design audit](docs/design-audit.md). Earlier product proposals live under [docs/history](docs/history/).

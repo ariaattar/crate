@@ -8,14 +8,21 @@ __pycache__/
 .venv/
 backend/.venv/
 backend/.pytest_cache/
-backend/uv.lock
 backend/bin/
 backend/downloads/
 backend/dist/
-backend/tui/node_modules/
 
 # OS / editor
 .DS_Store
 *.swp
 .idea/
 .vscode/
+
+# Rust native engine
+backend/native/target/
+backend/app/*.so
+backend/app/*.dylib
+
+# Swift desktop
+backend/swift/.build/
+backend/swift/.swiftpm/

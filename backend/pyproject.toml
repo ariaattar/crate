@@ -1,5 +1,5 @@
 [project]
-name = "crate-engine"
+name = "soundcloud-rekordbox-dl"
 version = "0.1.0"
 description = "Interactive SoundCloud downloader, analyzer, and Rekordbox playlist importer"
 requires-python = ">=3.10,<3.13"
@@ -11,21 +11,26 @@ dependencies = [
     "yt-dlp>=2025.1.15",
     "imageio-ffmpeg>=0.5.1",
     "mutagen>=1.47",
+    "soxr>=0.3.7",
 ]
 
 [project.scripts]
 soundcloud-dl = "app.soundcloud_cli:main"
 
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
 
-[tool.hatch.build.targets.wheel]
-packages = ["app"]
+[tool.maturin]
+manifest-path = "native/Cargo.toml"
+python-source = "."
+module-name = "app._native"
+profile = "release"
+locked = true
+include = [{ path = "native/THIRD_PARTY.md", format = ["sdist", "wheel"] }]
 
 [dependency-groups]
 dev = [
-    "pyinstaller>=6.11",
     "pytest>=8",
 ]
 

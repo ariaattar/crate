@@ -1,107 +1,44 @@
 # AGENTS.md
 
-Guidance for coding agents working in this repository.
+Read [design.md](design.md) before editing the macOS UI. Follow its typography, layout and keyboard rules and use the shared styles in `backend/swift/Sources/Crate/Design.swift`.
 
-## Scope
+## Project layout
 
-This repo is focused on the SoundCloud/Rekordbox prep tool. The unrelated web frontend was removed. The maintained interfaces are the native Tauri desktop app and the OpenTUI terminal app under `backend/`.
+Crate is a SwiftUI desktop app for SoundCloud imports, local previews, keyboard sorting and Rekordbox preparation. The Python worker also provides a CLI. The Rust extension supplies audio analysis and parallel transfers.
 
-Core files:
+| Path under `backend/` | Responsibility |
+| --- | --- |
+| `swift/Sources/Crate/App.swift`, `Workspace.swift` | App lifecycle, sidebar, autosave, task progress and keyboard routing |
+| `swift/Sources/Crate/Sorting.swift`, `SortState.swift`, `Sheets.swift` | Quick Sort, playlist memberships, undo and review |
+| `swift/Sources/Crate/Library.swift`, `Artwork.swift`, `Player.swift` | New Import, Activity, Downloads and AVFoundation preview |
+| `swift/Sources/Crate/Worker.swift`, `app/swift_bridge.py` | Line-delimited JSON, cancellation and import coordination |
+| `app/playlist_sorter.py`, `app/rekordbox_sync.py` | Membership changes, backups, collection import and export |
+| `app/soundcloud_cli.py`, `app/soundcloud_downloader.py`, `app/soundcloud_original.py` | CLI, metadata, creator-enabled originals and recovery |
+| `app/audio_features.py`, `app/artwork.py`, `app/local_catalog.py` | Analysis, cues, caches, cover artwork and local reuse |
+| `native/src/dsp.rs`, `native/src/transfer.rs` | Rust DSP and HTTP transfers |
+| `tests/`, `swift/Tests/CrateTests/` | Isolated Python and Swift regression tests |
 
-- `backend/tui/src/main.ts` - OpenTUI interactive terminal interface
-- `backend/desktop/src/App.tsx` - React interface hosted by Tauri
-- `backend/desktop/src-tauri/src/lib.rs` - native bridge to the packaged engine
-- `backend/desktop/engine/worker.py` - frozen desktop engine entrypoint
-- `backend/scripts/build_desktop_app.sh` - self-contained `.app` and DMG build
-- `backend/app/soundcloud_bridge.py` - JSON bridge for the TUI
-- `backend/app/soundcloud_cli.py` - plain Python URL/subcommand backend
-- `backend/app/soundcloud_downloader.py` - SoundCloud URL expansion and downloads
-- `backend/app/audio_features.py` - BPM, key, energy, cue, and loop analysis
-- `backend/app/rekordbox_sync.py` - Rekordbox import and direct database sync
-- `backend/cmd/soundcloud-dl/main.go` - global launcher binary
-- `backend/tests/` - pytest suite
+## Data and behavior
 
-## Development Commands
+- Check `git status -sb` before staging. Stage only intended files. Preserve unrelated changes. Keep music, credentials, local databases, backups, analysis caches, virtual environments and binaries out of Git.
+- Use fixtures for writes. Never write to a live collection while Rekordbox is running. Back up the actual database and companion files before edits. Keep playlist changes transactional. Preserve source playlists, audio, collection records and manual cues.
+- Match recordings by managed SoundCloud ID, exact path or Rekordbox ID. Preserve edits across restarts and older session formats. Never deduplicate by title or artist.
+- Keep New Import → resolve → review destination and matches → Activity → Downloads. Run work off the render thread. Show progress and support cancellation of imports. Keep recovery separate from primary transfers with at most four simultaneous recoveries.
+- Use SwiftUI and native playback. Label decoded waveforms Local Preview. They are estimates independent of Rekordbox ANLZ data. Keep the bundled Geist fonts and license.
+- Analyze beat grids and Camelot keys for every track. Hot cues default to off. Fill only empty slots on opt-in. Never send memory cues from the desktop or overwrite manual cues.
+- The suggested A–E layout is Intro, Phrase 16, Phrase 32, Intro Loop and Exit Loop. Outro is an internal memory hint. Keep loops conservative, with clean 4 or 8 beat loops on downbeats. Skip unstable or transition-heavy loops. Bump `ANALYSIS_VERSION` if loop selection changes.
 
-Use these from `backend/` unless noted otherwise:
+## Development and checks
 
-```bash
-uv sync
-uv run pytest -q
-cd tui && bun install && bun run check && bun run smoke
-go build -o bin/soundcloud-dl ./cmd/soundcloud-dl
-cd desktop && bun install && bun run check && bun run test:e2e
+Run from `backend/`. Run the full test script before pushing. It includes the Python suite, native extension checks, hosted window tests and Swift keyboard regressions.
+
+```sh
+uv sync --locked
+./scripts/test.sh
+swift run --package-path swift Crate
+./scripts/build-swift.sh
 ```
 
-Build the bundled desktop product from `backend/desktop/`:
+After Rust edits run `uv sync --locked --reinstall-package soundcloud-rekordbox-dl`. Rebuild the full app for Python or engine changes. For launcher changes run `./scripts/install.sh`, `crate --help` and `soundcloud-dl --help`. The desktop launcher opens `~/Applications/Crate Swift.app` with no arguments and forwards CLI arguments.
 
-```bash
-bun run bundle
-```
-
-To refresh the global local binary on this machine:
-
-```bash
-ln -sfn "$(pwd)/bin/soundcloud-dl" /opt/homebrew/bin/soundcloud-dl
-```
-
-## Safety Rules
-
-- Do not commit downloaded audio, Rekordbox database backups, virtualenvs, build artifacts, or local analysis caches.
-- Do not run direct Rekordbox database writes while Rekordbox is open.
-- Direct DB writes should continue to create a backup before mutating `master.db`.
-- Preserve user/manual Rekordbox cues. Do not overwrite existing cues during normal sync or reanalysis.
-- Hot-cue writing is opt-in. The normal sync and reanalysis default is off; fill mode may only write empty slots and must never delete, move, or overwrite an existing cue.
-- Cue removal must be an explicit playlist-scoped action, create a backup first, and remove only recognizable SoundCloud DL-generated cues on managed tracks.
-- Never present a locally decoded waveform as Rekordbox-accurate. Authoritative waveform views must come from the track's own ANLZ data and retain exact `PQTZ` timestamps.
-- Keep local waveform previews visibly labeled until Rekordbox has created ANLZ files.
-- Do not commit generated desktop bundles, PyInstaller output, Playwright artifacts, or Tauri build output.
-- Keep the normal user workflow interactive through `soundcloud-dl`.
-- Prefer improving the OpenTUI flow over adding extra required commands.
-- Workflow Back behavior should stay local to the current wizard step. Do not let nested prompts bubble directly back to the home menu unless the user backs out from the first step.
-
-## Analysis And Cue Behavior
-
-When optional hot-cue generation is enabled, the expected cue layout is:
-
-- A: `Intro`
-- B: `Phrase 16`
-- C: `Phrase 32`
-- D: `Intro Loop`
-- E: `Exit Loop`
-
-Do not generate memory cues. On some XDJ configurations, a late-track memory cue becomes the load position. Use E (`Exit Loop`) as the generated exit marker instead.
-
-D and E loops should be conservative. Prefer clean 4 or 8 beat loops that start and end on beat-grid lines, favoring the first clean beat after pickup or transition hits. Skip loops that look unstable, faded, off-grid, or transition-heavy.
-
-If loop selection changes, bump `ANALYSIS_VERSION` in `backend/app/audio_features.py` so cached cue hints are regenerated.
-
-## Testing Expectations
-
-For analyzer or Rekordbox sync changes:
-
-```bash
-uv run pytest tests/test_audio_features.py tests/test_rekordbox_sync.py -q
-```
-
-Before pushing:
-
-```bash
-uv run pytest -q
-cd desktop && bun run check && bun run test:e2e
-```
-
-If the launcher changes:
-
-```bash
-go build -o bin/soundcloud-dl ./cmd/soundcloud-dl
-./bin/soundcloud-dl --help
-cd tui && bun run check && bun run smoke
-```
-
-## Git Notes
-
-- Check `git status -sb` before staging.
-- Stage only intended files.
-- Do not revert unrelated user changes.
-- This repo may contain ignored local data under `data/`, `backend/bin/`, `backend/dist/`, and download folders.
+For workflow changes, exercise a running import, cancellation, progress and a local import smoke test as described in [the desktop guide](backend/swift/README.md). Test minimum and normal window sizes, completed queues and old sessions. Do not persist test data to the user's library.

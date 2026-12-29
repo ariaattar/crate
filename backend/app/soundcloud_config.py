@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -17,29 +17,14 @@ class AppConfig:
     workers: int = 8
     fragments: int = 8
     quality: str = "320"
-    archive_path: str = str(DEFAULT_OUTPUT_DIR / ".soundcloud-archive.txt")
-    rekordbox_playlist: str = "SoundCloud Likes"
-    analyze_after_download: bool = True
-    write_tags: bool = True
-    create_import_files: bool = True
-    direct_rekordbox_push: bool = True
-    extract_vocal_stems: bool = False
-    last_urls: list[str] = field(default_factory=list)
-
     @property
     def output_path(self) -> Path:
         return Path(self.output_dir).expanduser()
 
     @property
-    def archive_file(self) -> Path:
-        return Path(self.archive_path).expanduser()
-
-    @property
     def likes_url(self) -> str:
-        username = self.soundcloud_username.strip().strip("/").removeprefix("@")
-        if not username:
-            return ""
-        return f"https://soundcloud.com/{username}/likes"
+        username = self.soundcloud_username.strip().strip("/")
+        return f"https://soundcloud.com/{username}/likes" if username else ""
 
 
 def load_config() -> AppConfig:
@@ -65,9 +50,3 @@ def load_config() -> AppConfig:
 def save_config(config: AppConfig) -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(json.dumps(asdict(config), indent=2) + "\n")
-
-
-def update_output_paths(config: AppConfig, output_dir: Path) -> AppConfig:
-    config.output_dir = str(output_dir.expanduser())
-    config.archive_path = str(output_dir.expanduser() / ".soundcloud-archive.txt")
-    return config

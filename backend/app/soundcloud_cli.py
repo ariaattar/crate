@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from .audio_features import analyze_file, audio_files, write_id3_tags
+from .audio_features import analyze_paths, audio_files, write_id3_tags
 from .rekordbox_sync import doctor
 from .soundcloud_common import archive_for_output, resolve_download_path
 from .soundcloud_config import AppConfig, load_config
@@ -38,7 +38,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--limit", type=int)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("-i", "--interactive", action="store_true")
-    parser.add_argument("-y", "--yes", action="store_true")
     parser.add_argument("-v", "--verbose", action="store_true")
     return parser
 
@@ -50,15 +49,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if raw_args[:1] == ["sync-likes"]:
             args = _build_sync_parser().parse_args(raw_args[1:])
-            likes_config = AppConfig(soundcloud_username=args.username or config.soundcloud_username)
-            if not likes_config.likes_url:
-                print(
-                    "error: enter a SoundCloud username: soundcloud-dl sync-likes <username>",
-                    file=sys.stderr,
-                )
-                return 2
+            if not config.likes_url:
+                print("Set soundcloud_username in ~/.config/soundcloud-dl/config.json.", file=sys.stderr)
+                return 1
             return _download_urls(
-                [likes_config.likes_url],
+                [config.likes_url],
                 output_dir=config.output_path,
                 workers=config.workers,
                 fragments=config.fragments,
@@ -80,8 +75,8 @@ def main(argv: list[str] | None = None) -> int:
         parser = build_parser()
         args = parser.parse_args(raw_args)
         if args.interactive or not args.urls:
-            print("Interactive mode is provided by the soundcloud-dl launcher OpenTUI app.")
-            print("Run the global soundcloud-dl binary with no arguments.")
+            print("Open Crate Swift.app for the desktop workspace.")
+            print("Run soundcloud-dl --help for CLI options.")
             return 0
         return _download_main(args, parser, config)
     except KeyboardInterrupt:
@@ -91,12 +86,8 @@ def main(argv: list[str] | None = None) -> int:
 
 def _build_sync_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="soundcloud-dl sync-likes")
-    parser.add_argument("username", nargs="?", help="SoundCloud username")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--limit", type=int)
-    parser.add_argument("--no-analyze", action="store_true")
-    parser.add_argument("--no-tags", action="store_true")
-    parser.add_argument("--no-rekordbox", action="store_true")
     return parser
 
 
@@ -194,9 +185,9 @@ def _analyze_command(folder: Path, *, write_tags: bool) -> int:
         return 1
 
     print(f"Found {len(files)} audio file(s)")
-    for index, path in enumerate(files, start=1):
-        print(f"[{index}/{len(files)}] analyzing {path.name}")
-        features = analyze_file(path, output_dir=folder)
+    items = analyze_paths(files, output_dir=folder,
+        status=lambda index, path: print(f"[{index}/{len(files)}] analyzed {path.name}", flush=True))
+    for path, features in zip(files, items):
         print(
             f"{features.title}\tBPM {features.bpm:.1f}\t"
             f"Key {features.camelot_key or features.musical_key}\tEnergy {features.energy}/10"
